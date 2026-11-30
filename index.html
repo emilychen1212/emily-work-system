@@ -5139,7 +5139,7 @@ function renderOrdersGrid() {
     const ctOrders = contractOrdersMap[ct.id]||[];
     const isCollapsed = collapsedContracts.has(ct.id);
     const iconCls = isCollapsed ? 'contract-toggle-icon collapsed' : 'contract-toggle-icon';
-    const headerRow = `<tr class="contract-header-row" data-contract-toggle="${ct.id}" style="background:rgba(63,79,113,0.05);outline:2.5px solid #3a3a4a;outline-offset:-1px;">
+    const headerRow = `<tr class="contract-header-row" data-contract-toggle="${ct.id}" style="background:rgba(63,79,113,0.05);">
       <td colspan="${colCount}" style="padding:0;font-weight:700;font-size:13px;color:var(--navy);border-left:3px solid var(--navy);">
         <div class="grp-head-pin" style="padding:7px 14px;">
         <span class="${iconCls}">▼</span><span class="ct-title">📑 ${ct.productName}</span>
@@ -5165,7 +5165,7 @@ function renderOrdersGrid() {
     if (!members.length) return '';
     const isCollapsed = collapsedCases.has(k.id);
     const iconCls = isCollapsed ? 'contract-toggle-icon collapsed' : 'contract-toggle-icon';
-    const headerRow = `<tr class="contract-header-row" data-case-toggle="${k.id}" style="background:rgba(176,101,63,0.06);outline:2.5px solid #B0653F;outline-offset:-1px;">
+    const headerRow = `<tr class="contract-header-row" data-case-toggle="${k.id}" style="background:rgba(176,101,63,0.06);">
       <td colspan="${colCount}" style="padding:0;font-weight:700;font-size:13px;color:#8A3B28;border-left:3px solid #B0653F;">
         <div class="grp-head-pin" style="padding:7px 14px;">
         <span class="${iconCls}">▼</span><span class="ct-title">📦 ${(k.name||'未命名').replace(/</g,'&lt;')}</span>
