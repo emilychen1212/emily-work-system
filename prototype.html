@@ -852,6 +852,25 @@ ul { list-style: none; }
 }
 .contact-delete-btn:hover { color: var(--danger); background: #fdf0f0; }
 
+/* ===== 批次匯入聯絡人 ===== */
+.ci-hint { font-size: 12.5px; color: var(--text-secondary); line-height: 1.7; margin: 0 0 8px; }
+.ci-hint code { background: var(--surface2); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+.ci-raw { width: 100%; min-height: 120px; max-height: 32vh; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; }
+.ci-actions { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.ci-summary { font-size: 12.5px; color: var(--text-muted); }
+.ci-preview-wrap { overflow: auto; max-height: 42vh; }
+.ci-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.ci-table th { position: sticky; top: 0; background: var(--surface2); color: var(--text-muted); font-size: 11px; font-weight: 700; padding: 7px 8px; text-align: left; border-bottom: 2px solid var(--border); white-space: nowrap; z-index: 1; }
+.ci-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.ci-table input[type=text] { width: 100%; box-sizing: border-box; border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 5px; font-size: 12.5px; }
+.ci-table input[type=text]:focus { border-color: var(--navy); background: #fff; outline: none; }
+.ci-table select { font-size: 12.5px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; background: #fff; max-width: 150px; }
+.ci-table tr.ci-dup { opacity: .55; }
+.ci-badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.ci-badge.new  { background: #E4F0E7; color: #3A6B47; }
+.ci-badge.dup  { background: #F0E9E2; color: #8A6B3B; }
+.ci-badge.need { background: #F6E0E0; color: #A33; }
+
 /* ===== Data Management Bar ===== */
 .data-bar {
   display: flex;
@@ -2775,6 +2794,7 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
         </div>
         <div class="contact-toolbar">
           <button class="btn btn-primary btn-sm" id="addContactRowBtn">＋ 新增聯絡人</button>
+          <button class="btn btn-ghost btn-sm" id="importContactsBtn" style="margin-left:6px;">📥 批次匯入</button>
         </div>
         <div class="contact-table-wrap">
           <table class="contact-table">
@@ -2802,6 +2822,7 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
       </div>
     </div>
   </div>
+
 
   <!-- 購案管理 Modal -->
   <div class="modal-overlay" id="caseModal">
@@ -6113,6 +6134,191 @@ function updateContactTabCounts() {
 }
 // 儲存聯絡人：改為只儲存、不關閉視窗
 async function handleSaveContacts() { _contactSaveNow(false); }
+
+// ===== 批次匯入聯絡人 =====
+const CI_ROLES = ['館員','行政','醫護人員','老師','學生'];
+const CI_EMAIL_RE = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
+let _ciRows = [];
+let _ciPrefClient = '';
+
+function _ciRoleGuess(text) {
+  const t = text || '';
+  if (/醫師|醫生|護理|護理師|藥師|醫檢|技術師|主治|住院醫|doctor|nurse|physician|pharmac/i.test(t)) return '醫護人員';
+  if (/教授|老師|講師|副教授|助理教授|系主任|院長|prof|teacher|faculty/i.test(t)) return '老師';
+  if (/學生|同學|研究生|博士生|碩士生|助教|student/i.test(t)) return '學生';
+  if (/採購|總務|秘書|組員|行政|會計|出納|事務|幹事|助理|承辦|admin|procure|purchas/i.test(t)) return '行政';
+  if (/館員|圖書|library|librarian|資訊組|系統師/i.test(t)) return '館員';
+  return '館員';
+}
+
+function _ciFindClient(hint) {
+  if (!hint) return '';
+  const cs = getClients();
+  let m = cs.find(c => c.shortName === hint || c.fullName === hint);
+  if (m) return m.id;
+  m = cs.find(c => (c.shortName && hint.indexOf(c.shortName) !== -1) || (c.fullName && hint.indexOf(c.fullName) !== -1));
+  return m ? m.id : '';
+}
+
+function _ciClientOptions(selectedId) {
+  const cs = getClients().slice().sort((a,b) => (a.shortName||'').localeCompare(b.shortName||''));
+  let html = `<option value="">(請選擇客戶)</option>`;
+  cs.forEach(c => {
+    html += `<option value="${c.id}"${c.id===selectedId?' selected':''}>${(c.shortName||c.fullName||'未命名').replace(/</g,'&lt;')}</option>`;
+  });
+  return html;
+}
+
+function openContactImport(prefClientId) {
+  _ciPrefClient = prefClientId || '';
+  _ciRows = [];
+  document.getElementById('ciRaw').value = '';
+  document.getElementById('ciTable').style.display = 'none';
+  document.getElementById('ciBody').innerHTML = '';
+  document.getElementById('ciSummary').textContent = '';
+  document.getElementById('ciImportBtn').disabled = true;
+  const all = document.getElementById('ciAll'); if (all) all.checked = true;
+  openModal('contactImportModal');
+}
+
+function _ciParse() {
+  const raw = document.getElementById('ciRaw').value || '';
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const seen = new Set();
+  _ciRows = [];
+  lines.forEach(line => {
+    const emMatch = line.match(CI_EMAIL_RE);
+    if (!emMatch) return;
+    const email = emMatch[0].toLowerCase();
+    if (seen.has(email)) return;           // 貼上內容自身去重
+    seen.add(email);
+    let parts = line.indexOf('\t') !== -1 ? line.split('\t') : line.split(',');
+    parts = parts.map(p => p.trim());
+    const emIdx = parts.findIndex(p => CI_EMAIL_RE.test(p));
+    const nameRaw = (emIdx > 0 ? parts[0] : '');
+    const name = (nameRaw && !CI_EMAIL_RE.test(nameRaw)) ? nameRaw.replace(/[<>"]/g,'').trim() : '';
+    const clientHint = parts[emIdx+1] || '';
+    const roleHint   = parts[emIdx+2] || '';
+    const phone      = parts[emIdx+3] || '';
+    const note       = parts.slice(emIdx+4).join(' ').trim();
+    const clientId = _ciFindClient(clientHint) || _ciPrefClient;
+    const role = CI_ROLES.indexOf(roleHint) !== -1 ? roleHint : _ciRoleGuess(name + ' ' + note + ' ' + roleHint + ' ' + clientHint);
+    _ciRows.push({ name, email, clientId, role, phone, note });
+  });
+  _ciRenderPreview();
+}
+
+function _ciExistingEmails(clientId) {
+  if (!clientId) return new Set();
+  return new Set(getContacts(clientId).map(ct => (ct.email||'').trim().toLowerCase()).filter(Boolean));
+}
+
+function _ciRowStatus(r) {
+  if (!r.clientId) return 'need';
+  return _ciExistingEmails(r.clientId).has(r.email) ? 'dup' : 'new';
+}
+
+function _ciRenderPreview() {
+  const body = document.getElementById('ciBody');
+  const table = document.getElementById('ciTable');
+  const summary = document.getElementById('ciSummary');
+  body.innerHTML = '';
+  if (!_ciRows.length) {
+    table.style.display = 'none';
+    summary.textContent = '沒有解析到任何 Email，請檢查貼上的內容。';
+    document.getElementById('ciImportBtn').disabled = true;
+    return;
+  }
+  table.style.display = '';
+  _ciRows.forEach((r, idx) => {
+    const st = _ciRowStatus(r);
+    const badge = st === 'new' ? '<span class="ci-badge new">新增</span>'
+                : st === 'dup' ? '<span class="ci-badge dup">已存在</span>'
+                : '<span class="ci-badge need">待選客戶</span>';
+    const tr = document.createElement('tr');
+    if (st === 'dup') tr.className = 'ci-dup';
+    tr.innerHTML = `
+      <td><input type="checkbox" class="ci-chk" data-idx="${idx}" ${st==='new'?'checked':''}></td>
+      <td><input type="text" class="ci-f" data-idx="${idx}" data-field="name" value="${(r.name||'').replace(/"/g,'&quot;')}"></td>
+      <td>${r.email.replace(/</g,'&lt;')}</td>
+      <td><select class="ci-client" data-idx="${idx}">${_ciClientOptions(r.clientId)}</select></td>
+      <td><select class="ci-role" data-idx="${idx}">${CI_ROLES.map(ro=>`<option value="${ro}"${ro===r.role?' selected':''}>${ro}</option>`).join('')}</select></td>
+      <td><input type="text" class="ci-f" data-idx="${idx}" data-field="phone" value="${(r.phone||'').replace(/"/g,'&quot;')}"></td>
+      <td><input type="text" class="ci-f" data-idx="${idx}" data-field="note" value="${(r.note||'').replace(/"/g,'&quot;')}"></td>
+      <td class="ci-status">${badge}</td>`;
+    body.appendChild(tr);
+  });
+  // 綁定事件
+  body.querySelectorAll('.ci-f').forEach(inp => inp.addEventListener('input', e => {
+    const i = +e.target.dataset.idx; _ciRows[i][e.target.dataset.field] = e.target.value;
+  }));
+  body.querySelectorAll('.ci-client').forEach(sel => sel.addEventListener('change', e => {
+    const i = +e.target.dataset.idx; _ciRows[i].clientId = e.target.value;
+    _ciRefreshRow(i); _ciUpdateSummary();
+  }));
+  body.querySelectorAll('.ci-role').forEach(sel => sel.addEventListener('change', e => {
+    _ciRows[+e.target.dataset.idx].role = e.target.value;
+  }));
+  body.querySelectorAll('.ci-chk').forEach(chk => chk.addEventListener('change', _ciUpdateSummary));
+  _ciUpdateSummary();
+}
+
+function _ciRefreshRow(i) {
+  const tr = document.querySelectorAll('#ciBody tr')[i]; if (!tr) return;
+  const st = _ciRowStatus(_ciRows[i]);
+  tr.classList.toggle('ci-dup', st === 'dup');
+  tr.querySelector('.ci-status').innerHTML = st === 'new' ? '<span class="ci-badge new">新增</span>'
+      : st === 'dup' ? '<span class="ci-badge dup">已存在</span>' : '<span class="ci-badge need">待選客戶</span>';
+  const chk = tr.querySelector('.ci-chk'); if (chk && st !== 'new') chk.checked = false;
+}
+
+function _ciUpdateSummary() {
+  const chks = Array.from(document.querySelectorAll('#ciBody .ci-chk'));
+  const checked = chks.filter(c => c.checked).length;
+  const needCli = _ciRows.filter(r => !r.clientId).length;
+  document.getElementById('ciSummary').textContent =
+    `共 ${_ciRows.length} 位　已勾選 ${checked} 位` + (needCli ? `　⚠️ ${needCli} 位尚未選客戶` : '');
+  document.getElementById('ciImportBtn').disabled = checked === 0;
+}
+
+function _ciImport() {
+  const chks = Array.from(document.querySelectorAll('#ciBody .ci-chk'));
+  const pick = [];
+  chks.forEach(c => { if (c.checked) { const r = _ciRows[+c.dataset.idx]; if (r && r.clientId) pick.push(r); } });
+  if (!pick.length) { showToast('沒有可匯入的聯絡人（請確認已勾選且已選客戶）', 'error'); return; }
+  const byClient = {};
+  pick.forEach(r => { (byClient[r.clientId] = byClient[r.clientId] || []).push(r); });
+  let added = 0, skipped = 0;
+  Object.entries(byClient).forEach(([clientId, rows]) => {
+    const existing = getContacts(clientId).map(ct => ({ ...ct }));
+    const haveEmail = new Set(existing.map(ct => (ct.email||'').trim().toLowerCase()).filter(Boolean));
+    rows.forEach(r => {
+      if (r.email && haveEmail.has(r.email)) { skipped++; return; }
+      existing.push({ id: genId(), clientId, role: r.role || '館員',
+        name: r.name || r.email.split('@')[0], title: '', phone: r.phone || '', email: r.email, note: r.note || '' });
+      haveEmail.add(r.email); added++;
+    });
+    saveContacts(clientId, existing);
+  });
+  showToast(`已匯入 ${added} 位聯絡人` + (skipped ? `（略過 ${skipped} 位重複）` : ''));
+  closeModal('contactImportModal');
+  // 若聯絡人視窗正開著同一個客戶，重新整理畫面
+  if (typeof contactClientId !== 'undefined' && contactClientId && byClient[contactClientId]) {
+    openContactModal(contactClientId);
+  }
+}
+
+document.getElementById('importContactsBtn').addEventListener('click', () => openContactImport(typeof contactClientId !== 'undefined' ? contactClientId : ''));
+document.getElementById('ciParseBtn').addEventListener('click', _ciParse);
+document.getElementById('ciImportBtn').addEventListener('click', _ciImport);
+document.getElementById('ciAll').addEventListener('change', e => {
+  document.querySelectorAll('#ciBody .ci-chk').forEach((c, i) => {
+    // 全選只勾「新增」與「待選客戶(已選)」列；已存在的維持不勾
+    if (e.target.checked) { if (_ciRowStatus(_ciRows[i]) !== 'dup') c.checked = true; }
+    else c.checked = false;
+  });
+  _ciUpdateSummary();
+});
 
 
 // ===== filter.js =====
