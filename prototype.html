@@ -1077,6 +1077,9 @@ ul { list-style: none; }
 .orders-table th:nth-child(6), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(6){ left:504px; min-width:150px; width:150px; }
 .orders-table th:nth-child(6),
 .orders-table tbody tr:not(.contract-header-row) > td:nth-child(6){ box-shadow: 2px 0 4px -2px rgba(0,0,0,0.18); }
+/* 群組標題列（合約／購案）：整列跨欄無法凍結，改讓內容貼齊左側，橫滑時固定可見 */
+.orders-table .contract-header-row > td { position: relative; }
+.grp-head-pin { position: sticky; left: 0; display: inline-flex; align-items: center; flex-wrap: wrap; }
 
 /* ===== Status tag + tooltip ===== */
 .status-tag-wrap {
@@ -5132,11 +5135,13 @@ function renderOrdersGrid() {
     const isCollapsed = collapsedContracts.has(ct.id);
     const iconCls = isCollapsed ? 'contract-toggle-icon collapsed' : 'contract-toggle-icon';
     const headerRow = `<tr class="contract-header-row" data-contract-toggle="${ct.id}" style="background:rgba(63,79,113,0.05);outline:2.5px solid #3a3a4a;outline-offset:-1px;">
-      <td colspan="${colCount}" style="padding:7px 14px;font-weight:700;font-size:13px;color:var(--navy);border-left:3px solid var(--navy);">
+      <td colspan="${colCount}" style="padding:0;font-weight:700;font-size:13px;color:var(--navy);border-left:3px solid var(--navy);">
+        <div class="grp-head-pin" style="padding:7px 14px;">
         <span class="${iconCls}">▼</span><span class="ct-title">📑 ${ct.productName}</span>
         <span style="font-weight:400;font-size:11.5px;color:var(--text-muted);margin-left:6px;">${ct.totalYears}年約 ${ct.startDate?'· 起：'+fmtDate(ct.startDate):''}</span>
         <button style="margin-left:10px;font-size:11px;background:none;border:1px solid var(--border);border-radius:4px;padding:1px 7px;cursor:pointer;color:var(--text-muted);" data-edit-contract="${ct.id}">✎ 編輯合約</button>
         <button style="margin-left:4px;font-size:11px;background:none;border:1px solid var(--border);border-radius:4px;padding:1px 7px;cursor:pointer;color:var(--danger);" data-del-contract="${ct.id}">✕</button>
+        </div>
       </td>
     </tr>`;
     const lastYearIdx = ctOrders.length - 1;
@@ -5156,10 +5161,12 @@ function renderOrdersGrid() {
     const isCollapsed = collapsedCases.has(k.id);
     const iconCls = isCollapsed ? 'contract-toggle-icon collapsed' : 'contract-toggle-icon';
     const headerRow = `<tr class="contract-header-row" data-case-toggle="${k.id}" style="background:rgba(176,101,63,0.06);outline:2.5px solid #B0653F;outline-offset:-1px;">
-      <td colspan="${colCount}" style="padding:7px 14px;font-weight:700;font-size:13px;color:#8A3B28;border-left:3px solid #B0653F;">
+      <td colspan="${colCount}" style="padding:0;font-weight:700;font-size:13px;color:#8A3B28;border-left:3px solid #B0653F;">
+        <div class="grp-head-pin" style="padding:7px 14px;">
         <span class="${iconCls}">▼</span><span class="ct-title">📦 ${(k.name||'未命名').replace(/</g,'&lt;')}</span>
         <span style="font-weight:400;font-size:11.5px;color:var(--text-muted);margin-left:6px;">購案 · ${members.length} 筆</span>
         <button style="margin-left:10px;font-size:11px;background:none;border:1px solid var(--border);border-radius:4px;padding:1px 7px;cursor:pointer;color:var(--text-muted);" data-edit-case="${k.id}">✎ 編輯購案</button>
+        </div>
       </td>
     </tr>`;
     const lastIdx = members.length - 1;
