@@ -1059,6 +1059,29 @@ ul { list-style: none; }
   padding: 60px 0;
 }
 
+/* ===== Excel 式凍結：表頭（第一列）+ 前六欄（toggle／＋📝／追蹤狀態／類別／產品名稱／訂期）===== */
+.orders-table-wrap { max-height: calc(100vh - 160px); overflow: auto; }
+/* 表頭置頂（已 sticky，提高層級蓋住凍結欄的內文）*/
+.orders-table thead th { z-index: 3; }
+/* 凍結欄：資料列（排除整列跨欄的群組標題列）與表頭 */
+.orders-table tbody tr:not(.contract-header-row) > td:nth-child(-n+6),
+.orders-table thead th:nth-child(-n+6) {
+  position: sticky;
+  background-color: inherit;
+}
+.orders-table tbody tr:not(.contract-header-row) > td:nth-child(-n+6) { z-index: 2; }
+.orders-table thead th:nth-child(-n+6) { z-index: 5; background-color: var(--surface2); }
+/* 各凍結欄寬度與 left 偏移（需與寬度累加一致）*/
+.orders-table th:nth-child(1), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(1){ left:0;    min-width:34px;  width:34px;  }
+.orders-table th:nth-child(2), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(2){ left:34px;  min-width:68px;  width:68px;  }
+.orders-table th:nth-child(3), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(3){ left:102px; min-width:118px; width:118px; }
+.orders-table th:nth-child(4), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(4){ left:220px; min-width:84px;  width:84px;  }
+.orders-table th:nth-child(5), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(5){ left:304px; min-width:200px; width:200px; max-width:200px; white-space:normal; }
+.orders-table th:nth-child(6), .orders-table tbody tr:not(.contract-header-row) > td:nth-child(6){ left:504px; min-width:150px; width:150px; }
+/* 凍結邊界的分隔陰影（最後一凍結欄右側）*/
+.orders-table th:nth-child(6),
+.orders-table tbody tr:not(.contract-header-row) > td:nth-child(6){ box-shadow: 2px 0 4px -2px rgba(0,0,0,0.18); }
+
 /* ===== Status tag + tooltip ===== */
 .status-tag-wrap {
   position: relative;
@@ -2224,7 +2247,9 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
   .page-header-actions .btn { padding: 7px 12px; font-size: 13px; }
 
   /* 訂單表格：橫向滑動、縮小間距（📝 在最前面兩格，一開就看得到） */
-  .orders-table-wrap { padding: 0 10px 90px; -webkit-overflow-scrolling: touch; }
+  .orders-table-wrap { padding: 0 10px 90px; -webkit-overflow-scrolling: touch; max-height: none; }
+  /* 手機版取消凍結欄（僅保留原本橫向滑動），避免凍結區佔滿畫面 */
+  .orders-table tbody tr:not(.contract-header-row) > td:nth-child(-n+6){ position: static; width: auto; min-width: 0; box-shadow: none; }
   .orders-table { font-size: 12.5px; }
   .orders-table tbody td { padding: 7px 8px; }
   .orders-table thead th { padding: 8px; }
