@@ -1912,7 +1912,20 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
 .ye-chip{ background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:4px 10px; font-size:12.5px; color:var(--text-primary); cursor:pointer; font-family:inherit; }
 .ye-chip:hover{ border-color:var(--warm); background:#fff; }
 .ye-chip .ye-date{ color:var(--danger); font-size:11px; font-weight:700; }
+.ye-chip .ye-date.ye-need{ color:var(--text-muted); font-weight:600; }
 .ye-empty{ color:var(--text-muted); font-size:13px; padding:8px 0; }
+/* 年底議價盯辦：近兩週截止日橫向時間線 */
+.ye-tl-head{ font-size:12.5px; font-weight:700; color:var(--text-primary); margin:2px 0 8px; }
+.ye-tl-wrap{ overflow-x:auto; padding-bottom:6px; margin-bottom:12px; border-bottom:1px dashed var(--border); }
+.ye-tl-track{ display:flex; gap:8px; align-items:stretch; min-width:min-content; }
+.ye-tl-item{ flex:0 0 auto; display:flex; flex-direction:column; gap:3px; min-width:128px; max-width:190px; text-align:left; background:var(--surface2); border:1px solid var(--border); border-top:3px solid var(--warm); border-radius:9px; padding:6px 10px; cursor:pointer; font-family:inherit; }
+.ye-tl-item:hover{ background:#fff; border-color:var(--warm); }
+.ye-tl-item.soon{ border-top-color:#C77A2E; }
+.ye-tl-item.overdue{ border-top-color:var(--danger); background:#fdf0ee; }
+.ye-tl-date{ font-size:11px; font-weight:800; color:var(--navy); }
+.ye-tl-item.overdue .ye-tl-date{ color:var(--danger); }
+.ye-tl-name{ font-size:12px; color:var(--text-primary); line-height:1.3; white-space:normal; }
+.ye-tl-when{ font-size:10.5px; color:var(--text-muted); font-weight:600; }
 .db-nextweek { margin-top: 14px; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 .db-nextweek-title { font-size: 12px; font-weight: 700; color: var(--warm); letter-spacing: 0.03em; margin-bottom: 10px; }
 .db-nextweek-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -7260,6 +7273,14 @@ function _computeYearEndBid(){
   list.sort((a,b) => String(a.bk).localeCompare(String(b.bk)));   // 議價時間早 → 前
   return list;
 }
+// 依盯辦分類決定該顯示哪個截止日：決標前=截標日；決標後=繳約日/履保截止日
+function _yeStageDeadline(o, gk){
+  if (gk === 'contract_make') return { d: o.contractDueDate || '', label: '繳約', need: '待填繳交合約日' };
+  if (gk === 'bid_to_perf' || gk === 'perfbond_apply' || gk === 'perfbond_receipt')
+    return { d: o.bondDeadline || '', label: '履保', need: '待填履保截止日' };
+  const bid = o.bidCloseAt ? o.bidCloseAt.slice(0,10) : (o.bidCloseDate || '');
+  return { d: bid, label: '截標', need: '' };   // 決標前
+}
 function _buildYearEndBoxHtml(){
   const list = _computeYearEndBid();
   const total = list.length;
@@ -7293,13 +7314,54 @@ function _buildYearEndBoxHtml(){
       seenCase.add(cid); return true;
     });
     if (!items.length) return '';
-    const chips = items.map(it => `<button class="ye-chip" data-yeoid="${it.o.id}" title="開啟訂單時間軸">${nameOf(it)}${it.o.bidCloseAt?` <span class="ye-date">截標 ${fmtDate(it.o.bidCloseAt.slice(0,10))}</span>`:''}</button>`).join('');
+    const chips = items.map(it => {
+      const sd = _yeStageDeadline(it.o, g.k);
+      let dhtml = '';
+      if (sd.d) dhtml = ` <span class="ye-date">${sd.label} ${fmtDate(sd.d)}</span>`;
+      else if (sd.need) dhtml = ` <span class="ye-date ye-need">${sd.need}</span>`;
+      return `<button class="ye-chip" data-yeoid="${it.o.id}" title="開啟訂單時間軸">${nameOf(it)}${dhtml}</button>`;
+    }).join('');
     return `<div class="ye-row"><div class="ye-row-h"><span class="ye-ic">${g.icon}</span>${g.label}<span class="ye-cnt">${items.length}</span></div><div class="ye-chips">${chips}</div></div>`;
   }).join('');
   const okCount = list.filter(it => !it.miss.length).length;
   if (okCount) rows += `<div class="ye-row ye-ok"><div class="ye-row-h"><span class="ye-ic">✓</span>其餘資料齊全，等待新進度<span class="ye-cnt">${okCount}</span></div></div>`;
   if (!total) rows = `<div class="ye-empty">目前沒有在議價程序中的訂單 🎉</div>`;
-  return `<div class="ye-box"><div class="ye-title">🏁 年底議價盯辦 — 議價程序中 <b>${total}</b> 件　<span class="ye-sub">（依議價時間先後）</span></div>${rows}</div>`;
+
+  // ── 橫向時間線：近兩週內有明確截止日的案子（含逾期，一案一點取最近）──
+  const _today0 = new Date(); _today0.setHours(0,0,0,0);
+  const _horizon = new Date(_today0.getTime() + 14 * 86400000);
+  const _tlMap = {};
+  list.forEach(it => {
+    const cand = [];
+    it.miss.forEach(k => { const sd = _yeStageDeadline(it.o, k); if (sd.d) cand.push({ iso: sd.d, label: sd.label }); });
+    if (!cand.length) return;                    // 沒有明確截止日 → 不上時間線
+    cand.sort((a,b) => a.iso.localeCompare(b.iso));
+    const pick = cand[0];                         // 取最近（最早）的截止日
+    const d = new Date(pick.iso + 'T00:00:00');
+    if (d > _horizon) return;                      // 超過 14 天不顯示（逾期與 14 天內保留）
+    const k = caseOfOrder(it.o.id);
+    const ckey = k ? ('k:' + (k.id || k.name)) : ('o:' + it.o.id);
+    if (!_tlMap[ckey] || d < _tlMap[ckey].date) {
+      _tlMap[ckey] = { name: nameOf(it), date: d, iso: pick.iso, label: pick.label, oid: it.o.id, overdue: d < _today0 };
+    }
+  });
+  const tlItems = Object.values(_tlMap).sort((a,b) => a.date - b.date);
+  let timeline = '';
+  if (tlItems.length) {
+    const cells = tlItems.map(t => {
+      const dd = Math.round((t.date - _today0) / 86400000);
+      const when = t.overdue ? `逾期 ${-dd} 天` : (dd === 0 ? '今天' : (dd === 1 ? '明天' : `${dd} 天後`));
+      const cls = t.overdue ? 'ye-tl-item overdue' : (dd <= 3 ? 'ye-tl-item soon' : 'ye-tl-item');
+      return `<button class="${cls}" data-yeoid="${t.oid}" title="開啟訂單時間軸">`
+        + `<span class="ye-tl-date">${t.overdue ? '⚠ ' : ''}${t.label} ${fmtDate(t.iso)}</span>`
+        + `<span class="ye-tl-name">${t.name}</span>`
+        + `<span class="ye-tl-when">${when}</span></button>`;
+    }).join('');
+    timeline = `<div class="ye-tl-head">📅 近兩週截止日時間線 <span class="ye-sub">（含逾期，依日期先後；點擊開時間軸）</span></div>`
+      + `<div class="ye-tl-wrap"><div class="ye-tl-track">${cells}</div></div>`;
+  }
+
+  return `<div class="ye-box"><div class="ye-title">🏁 年底議價盯辦 — 議價程序中 <b>${total}</b> 件　<span class="ye-sub">（依議價時間先後）</span></div>${timeline}${rows}</div>`;
 }
 
 function refreshDashboardContent() {
@@ -7359,7 +7421,7 @@ function refreshDashboardContent() {
   page.querySelector('#dbWeeklyBtn')?.addEventListener('click', openWeeklyReport);
   page.querySelector('#dbUnscheduledRow')?.addEventListener('click', () => document.getElementById('workBtn').click());
   page.querySelector('#dbYearEndBtn')?.addEventListener('click', _yearEndToggle);
-  page.querySelectorAll('.ye-chip[data-yeoid]').forEach(b => b.addEventListener('click', () => { if (typeof openOrderTimeline === 'function') openOrderTimeline(b.dataset.yeoid); }));
+  page.querySelectorAll('[data-yeoid]').forEach(b => b.addEventListener('click', () => { if (typeof openOrderTimeline === 'function') openOrderTimeline(b.dataset.yeoid); }));
 
   const grid = page.querySelector('#dbWeekGrid');
 
