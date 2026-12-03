@@ -7338,7 +7338,7 @@ function _yeStageDeadline(o, gk){
   if (gk === 'bid_to_perf' || gk === 'perfbond_apply' || gk === 'perfbond_receipt')
     return { d: o.bondDeadline || '', label: '履保', need: '待填履保截止日' };
   const bid = o.bidCloseAt ? o.bidCloseAt.slice(0,10) : (o.bidCloseDate || '');
-  return { d: bid, label: '截標', need: '' };   // 決標前
+  return { d: bid, label: '截標', need: '待填截標日' };   // 決標前
 }
 function _buildYearEndBoxHtml(){
   const list = _computeYearEndBid();
@@ -7361,9 +7361,9 @@ function _buildYearEndBoxHtml(){
     else { const k = caseOfOrder(o.id); title = (k && k.name) ? esc(k.name) : esc(o.productName||'（未命名）'); }  // ② 購案名稱 → ③ 產品名稱
     return `${client}｜${title}`;   // 客戶簡稱永遠在前
   };
+  // 下半區塊：只列「日期待補充」的案件（有日期的已在上面時間線，不重複）
   let rows = GROUPS.map(g => {
-    const groupItems = list.filter(it => it.miss.includes(g.k));
-    // 同一購案在同一分類只顯示一張（取最前面那筆為代表）；沒綁購案的訂單各自顯示
+    const groupItems = list.filter(it => it.miss.includes(g.k) && !_yeStageDeadline(it.o, g.k).d);  // 只留缺日期的
     const seenCase = new Set();
     const items = groupItems.filter(it => {
       const k = caseOfOrder(it.o.id);
@@ -7375,16 +7375,13 @@ function _buildYearEndBoxHtml(){
     if (!items.length) return '';
     const chips = items.map(it => {
       const sd = _yeStageDeadline(it.o, g.k);
-      let dhtml = '';
-      if (sd.d) dhtml = ` <span class="ye-date">${sd.label} ${fmtDate(sd.d)}</span>`;
-      else if (sd.need) dhtml = ` <span class="ye-date ye-need">${sd.need}</span>`;
-      return `<button class="ye-chip" data-yeoid="${it.o.id}" title="開啟訂單時間軸">${nameOf(it)}${dhtml}</button>`;
+      return `<button class="ye-chip" data-yeoid="${it.o.id}" title="開啟訂單時間軸">${nameOf(it)} <span class="ye-date ye-need">${sd.need || '待補日期'}</span></button>`;
     }).join('');
     return `<div class="ye-row"><div class="ye-row-h"><span class="ye-ic">${g.icon}</span>${g.label}<span class="ye-cnt">${items.length}</span></div><div class="ye-chips">${chips}</div></div>`;
   }).join('');
-  const okCount = list.filter(it => !it.miss.length).length;
-  if (okCount) rows += `<div class="ye-row ye-ok"><div class="ye-row-h"><span class="ye-ic">✓</span>其餘資料齊全，等待新進度<span class="ye-cnt">${okCount}</span></div></div>`;
   if (!total) rows = `<div class="ye-empty">目前沒有在議價程序中的訂單 🎉</div>`;
+  else if (!rows) rows = `<div class="ye-empty">✓ 在議價中的案件都已有截止日，沒有待補的 🎉</div>`;
+  else rows = `<div class="ye-tl-head" style="margin-top:2px;">⚠ 待補截止日的案件 <span class="ye-sub">（補上日期後就會出現在上面時間線）</span></div>` + rows;
 
   // ── 日曆式時間線：日期在最上面一欄一天，往右滑看更多天；每個案子落在它截止日那欄 ──
   const _today0 = new Date(); _today0.setHours(0,0,0,0);
@@ -7428,11 +7425,13 @@ function _buildYearEndBoxHtml(){
       const byDay = {};
       upcoming.forEach(t => { (byDay[t.iso] = byDay[t.iso] || []).push(t); });
       const sortedIso = upcoming.map(t => t.iso).sort();
-      const startD = new Date(sortedIso[0] + 'T00:00:00');            // 從第一個有案子的日期起算
+      const startD = new Date(_today0);                               // 從今天起算（今天之前的空日也顯示）
       const endD = new Date(sortedIso[sortedIso.length - 1] + 'T00:00:00');
       for (let d = new Date(startD); d <= endD; d.setDate(d.getDate() + 1)) {
         const iso = _isoDate(d);
         const dayCards = (byDay[iso] || []).map(card).join('');
+        const dow = d.getDay();
+        if ((dow === 0 || dow === 6) && !dayCards) continue;          // 跳過沒案子的週末
         const isToday = d.getTime() === _today0.getTime();
         cols += `<div class="ye-col${isToday ? ' today' : ''}"><div class="ye-col-h">${d.getMonth()+1}/${d.getDate()}<span class="ye-col-wd">(${_DW[d.getDay()]})</span></div><div class="ye-col-body">${dayCards}</div></div>`;
       }
