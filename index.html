@@ -7333,12 +7333,17 @@ function _computeYearEndBid(){
   return list;
 }
 // 依盯辦分類決定該顯示哪個截止日：決標前=截標日；決標後=繳約日/履保截止日
+function _yeTimePart(v){                                  // 從 ISO 取 24 時制時間（00:00 視為沒填時間）
+  if (!v || String(v).indexOf('T') < 0) return '';
+  const hm = String(v).slice(11,16);
+  return (!hm || hm === '00:00') ? '' : hm;
+}
 function _yeStageDeadline(o, gk){
-  if (gk === 'contract_make') return { d: o.contractDueDate || '', label: '繳約', need: '待填繳交合約日' };
+  if (gk === 'contract_make') return { d: o.contractDueDate ? String(o.contractDueDate).slice(0,10) : '', t: _yeTimePart(o.contractDueDate), label: '繳約', need: '待填繳交合約日' };
   if (gk === 'bid_to_perf' || gk === 'perfbond_apply' || gk === 'perfbond_receipt')
-    return { d: o.bondDeadline || '', label: '履保', need: '待填履保截止日' };
+    return { d: o.bondDeadline ? String(o.bondDeadline).slice(0,10) : '', t: _yeTimePart(o.bondDeadline), label: '履保', need: '待填履保截止日' };
   const bid = o.bidCloseAt ? o.bidCloseAt.slice(0,10) : (o.bidCloseDate || '');
-  return { d: bid, label: '截標', need: '待填截標日' };   // 決標前
+  return { d: bid, t: _yeTimePart(o.bidCloseAt), label: '截標', need: '待填截標日' };   // 決標前
 }
 function _buildYearEndBoxHtml(){
   const list = _computeYearEndBid();
@@ -7392,7 +7397,7 @@ function _buildYearEndBoxHtml(){
     let best = null;   // 取最近的截止日，並記住它屬於哪個盯辦分類
     it.miss.forEach(k => {
       const sd = _yeStageDeadline(it.o, k);
-      if (sd.d && (!best || sd.d < best.iso)) best = { iso: sd.d, dateLabel: sd.label, g: _GMAP[k] };
+      if (sd.d && (!best || sd.d < best.iso)) best = { iso: sd.d, tm: sd.t, dateLabel: sd.label, g: _GMAP[k] };
     });
     if (!best) return;                             // 沒有明確截止日 → 不上時間線
     const d = new Date(best.iso + 'T00:00:00');
@@ -7400,7 +7405,7 @@ function _buildYearEndBoxHtml(){
     const k = caseOfOrder(it.o.id);
     const ckey = k ? ('k:' + (k.id || k.name)) : ('o:' + it.o.id);
     if (!_tlMap[ckey] || d < _tlMap[ckey].date) {
-      _tlMap[ckey] = { name: nameOf(it), date: d, iso: best.iso, dateLabel: best.dateLabel,
+      _tlMap[ckey] = { name: nameOf(it), date: d, iso: best.iso, tm: best.tm, dateLabel: best.dateLabel,
         cat: best.g ? best.g.label : '', icon: best.g ? best.g.icon : '', oid: it.o.id, overdue: d < _today0 };
     }
   });
@@ -7413,7 +7418,7 @@ function _buildYearEndBoxHtml(){
       const cls = t.overdue ? 'ye-tl-card overdue' : (dd <= 3 ? 'ye-tl-card soon' : 'ye-tl-card');
       return `<button class="${cls}" data-yeoid="${t.oid}" title="開啟訂單時間軸">`
         + `<span class="ye-tl-cat">${t.icon} ${t.cat}</span>`
-        + `<span class="ye-tl-name">${t.name} <span class="ye-tl-d">${t.dateLabel} ${fmtDate(t.iso)}</span></span></button>`;
+        + `<span class="ye-tl-name">${t.name} <span class="ye-tl-d">${t.dateLabel} ${fmtDate(t.iso)}${t.tm ? ' ' + t.tm : ''}</span></span></button>`;
     };
     let cols = '';
     const overdue = _tlAll.filter(t => t.overdue).sort((a,b) => a.date - b.date);
