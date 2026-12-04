@@ -7393,12 +7393,17 @@ function _buildYearEndBoxHtml(){
   const _horizon = new Date(_today0.getTime() + 14 * 86400000);
   const _GMAP = {}; GROUPS.forEach(g => _GMAP[g.k] = g);
   const _tlAll = [];
+  const _tlSeen = new Set();
   const _tlPush = (it, iso, tm, dateLabel, cat, icon, noOverdue) => {
     if (!iso) return;
     const d = new Date(iso + 'T00:00:00');
     let overdue = d < _today0;
     if (noOverdue) { overdue = false; if (d < _today0) return; }   // 已送件 → 不算逾期，過期的也不再顯示
     if (!overdue && d > _horizon) return;          // 超過 14 天不顯示（逾期與 14 天內保留）
+    const k = caseOfOrder(it.o.id);                // 同一購案同一個截止點只顯示一次（多筆訂單合併）
+    const ckey = (k ? ('k:' + (k.id || k.name)) : ('o:' + it.o.id)) + '|' + dateLabel + '|' + iso + '|' + (tm || '');
+    if (_tlSeen.has(ckey)) return;
+    _tlSeen.add(ckey);
     _tlAll.push({ name: nameOf(it), date: d, iso: iso, tm: tm, dateLabel: dateLabel,
       cat: cat, icon: icon, oid: it.o.id, overdue: overdue });
   };
