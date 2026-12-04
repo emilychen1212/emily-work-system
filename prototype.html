@@ -7341,10 +7341,11 @@ function _buildYearEndBoxHtml(){
   const _horizon = new Date(_today0.getTime() + 14 * 86400000);
   const _GMAP = {}; GROUPS.forEach(g => _GMAP[g.k] = g);
   const _tlAll = [];
-  const _tlPush = (it, iso, tm, dateLabel, cat, icon) => {
+  const _tlPush = (it, iso, tm, dateLabel, cat, icon, noOverdue) => {
     if (!iso) return;
     const d = new Date(iso + 'T00:00:00');
-    const overdue = d < _today0;
+    let overdue = d < _today0;
+    if (noOverdue) { overdue = false; if (d < _today0) return; }   // 已送件 → 不算逾期，過期的也不再顯示
     if (!overdue && d > _horizon) return;          // 超過 14 天不顯示（逾期與 14 天內保留）
     _tlAll.push({ name: nameOf(it), date: d, iso: iso, tm: tm, dateLabel: dateLabel,
       cat: cat, icon: icon, oid: it.o.id, overdue: overdue });
@@ -7354,7 +7355,8 @@ function _buildYearEndBoxHtml(){
     if (o.status === '採購議價') {
       // 決標前：所有採購議價訂單都要抓到；截標、開標若不同時間各顯示一次
       const close = o.bidCloseAt || (o.bidCloseDate ? o.bidCloseDate.slice(0,10) + 'T09:00' : '');
-      _tlPush(it, close ? close.slice(0,10) : '', _yeTimePart(close), '截標', '採購議價', '🏷️');
+      const docSent = !!((o.checks || {}).bidDocSent);            // 已送出標案文件 → 截標不算逾期
+      _tlPush(it, close ? close.slice(0,10) : '', _yeTimePart(close), '截標', '採購議價', '🏷️', docSent);
       if (o.bidOpenAt && (!close || o.bidOpenAt.slice(0,16) !== close.slice(0,16)))   // 與截標完全同日同時才不重複
         _tlPush(it, o.bidOpenAt.slice(0,10), _yeTimePart(o.bidOpenAt), '開標', '採購議價', '🏷️');
     } else {
