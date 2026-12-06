@@ -1933,11 +1933,15 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
 .ye-tl-cat{ font-size:10.5px; font-weight:700; color:var(--text-muted); }
 .ye-tl-name{ font-size:12px; color:var(--text-primary); line-height:1.35; white-space:normal; }
 .ye-tl-d{ color:var(--danger); font-size:10.5px; font-weight:700; white-space:nowrap; }
-.ye-tl-prep{ font-size:10px; color:var(--text-muted); margin-top:1px; }
-.ye-tl-card.prep-now{ background:#FFF6E8; border-left-color:#E08A1E; border-color:#F0C98A; }
-.ye-tl-card.prep-now:hover{ background:#FFF0D8; }
-.ye-tl-card.prep-now .ye-tl-prep{ color:#B5700E; font-weight:700; }
-.ye-tl-go{ display:inline-block; font-size:9.5px; font-weight:800; color:#fff; background:#E08A1E; border-radius:4px; padding:0 4px; margin-left:4px; vertical-align:middle; }
+.ye-col.prep-col{ background:#FFF8EC; border-radius:8px; }
+.ye-col.prep-col .ye-col-h{ color:#B5700E; border-bottom-color:#E7B766; }
+.ye-prep-card{ display:flex; flex-direction:column; gap:2px; text-align:left; background:#fff; border:1px solid #F0C98A; border-left:3px solid #E08A1E; border-radius:8px; padding:6px 9px; cursor:pointer; font-family:inherit; }
+.ye-prep-card:hover{ border-color:#E08A1E; }
+.ye-prep-card.late{ border-left-color:var(--danger); }
+.ye-prep-act{ font-size:11px; font-weight:800; color:#B5700E; }
+.ye-prep-card.late .ye-prep-act{ color:var(--danger); }
+.ye-prep-name{ font-size:12px; color:var(--text-primary); line-height:1.35; }
+.ye-prep-due{ font-size:10px; color:var(--text-muted); }
 .db-nextweek { margin-top: 14px; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 .db-nextweek-title { font-size: 12px; font-weight: 700; color: var(--warm); letter-spacing: 0.03em; margin-bottom: 10px; }
 .db-nextweek-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -7347,7 +7351,7 @@ function _buildYearEndBoxHtml(){
   const _GMAP = {}; GROUPS.forEach(g => _GMAP[g.k] = g);
   const _tlAll = [];
   const _tlSeen = new Set();
-  const _tlPush = (it, iso, tm, dateLabel, cat, icon, noOverdue, lead, prepNote) => {
+  const _tlPush = (it, iso, tm, dateLabel, cat, icon, noOverdue) => {
     if (!iso) return;
     const d = new Date(iso + 'T00:00:00');
     let overdue = d < _today0;
@@ -7357,15 +7361,26 @@ function _buildYearEndBoxHtml(){
     const ckey = (k ? ('k:' + (k.id || k.name)) : ('o:' + it.o.id)) + '|' + dateLabel + '|' + iso + '|' + (tm || '');
     if (_tlSeen.has(ckey)) return;
     _tlSeen.add(ckey);
-    let startIso = '', prepNow = false;            // 建議開始日＝截止日−預留天數
-    if (lead > 0 && !overdue) {
-      const sd2 = new Date(d.getTime() - lead * 86400000);
-      startIso = _isoDate(sd2);
-      prepNow = sd2 <= _today0;                     // 建議開始日已到（含今天）→ 這張亮起「可開始」
-    }
     _tlAll.push({ name: nameOf(it), date: d, iso: iso, tm: tm, dateLabel: dateLabel,
-      cat: cat, icon: icon, oid: it.o.id, overdue: overdue,
-      startIso: startIso, prepNote: prepNote || '', prepNow: prepNow });
+      cat: cat, icon: icon, oid: it.o.id, overdue: overdue });
+  };
+  // 「建議今日完成」欄：建議開始日（截止日−預留）已到就進清單，打勾完成前持續顯示
+  const _prepAll = [];
+  const _prepSeen = new Set();
+  const _prepPush = (it, dueIso, act, lead, note) => {
+    if (!dueIso) return;
+    const due = new Date(dueIso + 'T00:00:00');
+    let start = new Date(due.getTime() - lead * 86400000);
+    const wd = start.getDay();
+    if (wd === 6) start = new Date(start.getTime() - 1 * 86400000);        // 建議開始落在週六 → 前移到週五
+    else if (wd === 0) start = new Date(start.getTime() - 2 * 86400000);   // 週日 → 前移到週五
+    if (start > _today0) return;                   // 還沒到建議開始日 → 先不進今日清單
+    const k = caseOfOrder(it.o.id);                // 同購案同事項合併一次
+    const key = (k ? ('k:' + (k.id || k.name)) : ('o:' + it.o.id)) + '|' + act + '|' + dueIso;
+    if (_prepSeen.has(key)) return;
+    _prepSeen.add(key);
+    _prepAll.push({ name: nameOf(it), act: act, dueIso: dueIso, note: note || '',
+      oid: it.o.id, late: start < _today0 });      // late：已超過建議開始日（持續往後推延）
   };
   list.forEach(it => {
     const o = it.o;
@@ -7377,31 +7392,36 @@ function _buildYearEndBoxHtml(){
       if (o.bidOpenAt && (!close || o.bidOpenAt.slice(0,16) !== close.slice(0,16)))   // 與截標完全同日同時才不重複
         _tlPush(it, o.bidOpenAt.slice(0,10), _yeTimePart(o.bidOpenAt), '開標', '採購議價', '🏷️');
     } else {
-      // 決標後：沿用盯辦分類的截止日（繳約／履保）
+      // 決標後：截止卡放到期日那天；建議開始準備進「建議今日完成」欄
       it.miss.forEach(k => {
         const sd = _yeStageDeadline(it.o, k);
         const g = _GMAP[k];
-        let lead = 0, prepNote = '';               // 預留天數：履保5、合約3（合約順便提醒印花稅）
-        if (sd.label === '履保') lead = 5;
-        else if (sd.label === '繳約') { lead = 3; prepNote = '含申請印花稅'; }
-        _tlPush(it, sd.d, sd.t, sd.label, g ? g.label : '', g ? g.icon : '', false, lead, prepNote);
+        _tlPush(it, sd.d, sd.t, sd.label, g ? g.label : '', g ? g.icon : '');
+        if (sd.label === '履保') _prepPush(it, sd.d, (g ? g.label : '申請履保金'), 5, '');
+        else if (sd.label === '繳約') _prepPush(it, sd.d, (g ? g.label : '請做合約'), 3, '含印花稅');
       });
     }
   });
   let timeline = '';
-  if (_tlAll.length) {
+  if (_tlAll.length || _prepAll.length) {
     const _DW = ['日','一','二','三','四','五','六'];
     const card = t => {
       const dd = Math.round((t.date - _today0) / 86400000);
-      const cls = t.overdue ? 'ye-tl-card overdue' : (t.prepNow ? 'ye-tl-card prep-now' : (dd <= 3 ? 'ye-tl-card soon' : 'ye-tl-card'));
-      const go = (t.prepNow && !t.overdue) ? `<span class="ye-tl-go">可開始</span>` : '';
-      const prep = (t.startIso && !t.overdue)
-        ? `<span class="ye-tl-prep">⏰ 建議 ${fmtDate(t.startIso)} 前開始${t.prepNote ? '（' + t.prepNote + '）' : ''}</span>` : '';
+      const cls = t.overdue ? 'ye-tl-card overdue' : (dd <= 3 ? 'ye-tl-card soon' : 'ye-tl-card');
       return `<button class="${cls}" data-yeoid="${t.oid}" title="開啟訂單時間軸">`
-        + `<span class="ye-tl-cat">${t.icon} ${t.cat}${go}</span>`
-        + `<span class="ye-tl-name">${t.name} <span class="ye-tl-d">${t.dateLabel} ${fmtDate(t.iso)}${t.tm ? ' ' + t.tm : ''}</span></span>${prep}</button>`;
+        + `<span class="ye-tl-cat">${t.icon} ${t.cat}</span>`
+        + `<span class="ye-tl-name">${t.name} <span class="ye-tl-d">${t.dateLabel} ${fmtDate(t.iso)}${t.tm ? ' ' + t.tm : ''}</span></span></button>`;
     };
+    // 「建議今日完成」欄固定排在最左邊
     let cols = '';
+    if (_prepAll.length) {
+      _prepAll.sort((a,b) => a.dueIso.localeCompare(b.dueIso));
+      const pc = p => `<button class="ye-prep-card${p.late ? ' late' : ''}" data-yeoid="${p.oid}" title="開啟訂單時間軸">`
+        + `<span class="ye-prep-act">📋 ${p.act}</span>`
+        + `<span class="ye-prep-name">${p.name}</span>`
+        + `<span class="ye-prep-due">截止 ${fmtDate(p.dueIso)}${p.note ? '（' + p.note + '）' : ''}</span></button>`;
+      cols += `<div class="ye-col prep-col"><div class="ye-col-h">✅ 建議今日完成</div><div class="ye-col-body">${_prepAll.map(pc).join('')}</div></div>`;
+    }
     const overdue = _tlAll.filter(t => t.overdue).sort((a,b) => a.date - b.date);
     if (overdue.length) {
       cols += `<div class="ye-col overdue-col"><div class="ye-col-h">⚠ 逾期</div><div class="ye-col-body">${overdue.map(card).join('')}</div></div>`;
@@ -11181,8 +11201,8 @@ function _tlContractPanel(o){
   const bidBanner = hasBid ? `<div class="tl-alert warn">⚠️ 此案有押標金 ${bidAmt?('NT$ '+bidAmt):''}，記得確認是否轉為履保金。</div>` : '';
   return `
     ${bidBanner}
+    <div class="tl-f"><label>決標日期</label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標"/></div>
     <div class="tl-f full tl-chk"><input type="checkbox" data-tlf="needsContract" ${need?'checked':''} onchange="_tlContractToggle(this)"/><label>需做合約</label></div>
-    <div class="tl-f"><label>決標日期</label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標" ${need?'':'disabled'}/></div>
     <div class="tl-f"><label>預計繳交合約日</label><input type="date" data-tlf="contractDueDate" value="${dv(o.contractDueDate)}" data-nocal ${need?'':'disabled'}/></div>
     ${need?_tlChk(o,'contractSubmitted','已繳交合約',{word:'繳交'}):''}
     <div class="tl-f"><label>交貨日（交貨型客戶）</label><input type="date" data-tlf="deliveryDate" value="${dv(o.deliveryDate)}" data-caltitle="交貨"/></div>
@@ -11201,7 +11221,7 @@ function _tlContractToggle(cb){
     if(!confirm('確定要取消「需做合約」嗎？取消後合約相關欄位將鎖定免填。')){ cb.checked=true; return; }
   }
   const on=cb.checked;
-  ['contractReceivedAt','contractDueDate'].forEach(f=>{ const el=document.querySelector(`[data-tlf="${f}"]`); if(el) el.disabled=!on; });
+  ['contractDueDate'].forEach(f=>{ const el=document.querySelector(`[data-tlf="${f}"]`); if(el) el.disabled=!on; });   // 決標日期永遠可填，不受此開關
 }
 function _tlPerfBondToggle(cb){
   const amt=document.querySelector('[data-tlf="perfBondAmount"]'); if(amt) amt.disabled=!cb.checked;
