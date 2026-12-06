@@ -1933,6 +1933,11 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
 .ye-tl-cat{ font-size:10.5px; font-weight:700; color:var(--text-muted); }
 .ye-tl-name{ font-size:12px; color:var(--text-primary); line-height:1.35; white-space:normal; }
 .ye-tl-d{ color:var(--danger); font-size:10.5px; font-weight:700; white-space:nowrap; }
+.ye-tl-prep{ font-size:10px; color:var(--text-muted); margin-top:1px; }
+.ye-tl-card.prep-now{ background:#FFF6E8; border-left-color:#E08A1E; border-color:#F0C98A; }
+.ye-tl-card.prep-now:hover{ background:#FFF0D8; }
+.ye-tl-card.prep-now .ye-tl-prep{ color:#B5700E; font-weight:700; }
+.ye-tl-go{ display:inline-block; font-size:9.5px; font-weight:800; color:#fff; background:#E08A1E; border-radius:4px; padding:0 4px; margin-left:4px; vertical-align:middle; }
 .db-nextweek { margin-top: 14px; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 .db-nextweek-title { font-size: 12px; font-weight: 700; color: var(--warm); letter-spacing: 0.03em; margin-bottom: 10px; }
 .db-nextweek-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -7342,7 +7347,7 @@ function _buildYearEndBoxHtml(){
   const _GMAP = {}; GROUPS.forEach(g => _GMAP[g.k] = g);
   const _tlAll = [];
   const _tlSeen = new Set();
-  const _tlPush = (it, iso, tm, dateLabel, cat, icon, noOverdue) => {
+  const _tlPush = (it, iso, tm, dateLabel, cat, icon, noOverdue, lead, prepNote) => {
     if (!iso) return;
     const d = new Date(iso + 'T00:00:00');
     let overdue = d < _today0;
@@ -7352,8 +7357,15 @@ function _buildYearEndBoxHtml(){
     const ckey = (k ? ('k:' + (k.id || k.name)) : ('o:' + it.o.id)) + '|' + dateLabel + '|' + iso + '|' + (tm || '');
     if (_tlSeen.has(ckey)) return;
     _tlSeen.add(ckey);
+    let startIso = '', prepNow = false;            // 建議開始日＝截止日−預留天數
+    if (lead > 0 && !overdue) {
+      const sd2 = new Date(d.getTime() - lead * 86400000);
+      startIso = _isoDate(sd2);
+      prepNow = sd2 <= _today0;                     // 建議開始日已到（含今天）→ 這張亮起「可開始」
+    }
     _tlAll.push({ name: nameOf(it), date: d, iso: iso, tm: tm, dateLabel: dateLabel,
-      cat: cat, icon: icon, oid: it.o.id, overdue: overdue });
+      cat: cat, icon: icon, oid: it.o.id, overdue: overdue,
+      startIso: startIso, prepNote: prepNote || '', prepNow: prepNow });
   };
   list.forEach(it => {
     const o = it.o;
@@ -7369,7 +7381,10 @@ function _buildYearEndBoxHtml(){
       it.miss.forEach(k => {
         const sd = _yeStageDeadline(it.o, k);
         const g = _GMAP[k];
-        _tlPush(it, sd.d, sd.t, sd.label, g ? g.label : '', g ? g.icon : '');
+        let lead = 0, prepNote = '';               // 預留天數：履保5、合約3（合約順便提醒印花稅）
+        if (sd.label === '履保') lead = 5;
+        else if (sd.label === '繳約') { lead = 3; prepNote = '含申請印花稅'; }
+        _tlPush(it, sd.d, sd.t, sd.label, g ? g.label : '', g ? g.icon : '', false, lead, prepNote);
       });
     }
   });
@@ -7378,10 +7393,13 @@ function _buildYearEndBoxHtml(){
     const _DW = ['日','一','二','三','四','五','六'];
     const card = t => {
       const dd = Math.round((t.date - _today0) / 86400000);
-      const cls = t.overdue ? 'ye-tl-card overdue' : (dd <= 3 ? 'ye-tl-card soon' : 'ye-tl-card');
+      const cls = t.overdue ? 'ye-tl-card overdue' : (t.prepNow ? 'ye-tl-card prep-now' : (dd <= 3 ? 'ye-tl-card soon' : 'ye-tl-card'));
+      const go = (t.prepNow && !t.overdue) ? `<span class="ye-tl-go">可開始</span>` : '';
+      const prep = (t.startIso && !t.overdue)
+        ? `<span class="ye-tl-prep">⏰ 建議 ${fmtDate(t.startIso)} 前開始${t.prepNote ? '（' + t.prepNote + '）' : ''}</span>` : '';
       return `<button class="${cls}" data-yeoid="${t.oid}" title="開啟訂單時間軸">`
-        + `<span class="ye-tl-cat">${t.icon} ${t.cat}</span>`
-        + `<span class="ye-tl-name">${t.name} <span class="ye-tl-d">${t.dateLabel} ${fmtDate(t.iso)}${t.tm ? ' ' + t.tm : ''}</span></span></button>`;
+        + `<span class="ye-tl-cat">${t.icon} ${t.cat}${go}</span>`
+        + `<span class="ye-tl-name">${t.name} <span class="ye-tl-d">${t.dateLabel} ${fmtDate(t.iso)}${t.tm ? ' ' + t.tm : ''}</span></span>${prep}</button>`;
     };
     let cols = '';
     const overdue = _tlAll.filter(t => t.overdue).sort((a,b) => a.date - b.date);
