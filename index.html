@@ -11256,7 +11256,7 @@ function _tlContractPanel(o){
   const bidBanner = hasBid ? `<div class="tl-alert warn">⚠️ 此案有押標金 ${bidAmt?('NT$ '+bidAmt):''}，記得確認是否轉為履保金。</div>` : '';
   return `
     ${bidBanner}
-    <div class="tl-f"><label>決標日期</label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標"/></div>
+    <div class="tl-f"><label>決標日期 <span class="hint" style="font-weight:400;">與「成交日期」連動</span></label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標" onchange="_tlSyncDeal(this)"/></div>
     <div class="tl-f full tl-chk"><input type="checkbox" data-tlf="needsContract" ${need?'checked':''} onchange="_tlContractToggle(this)"/><label>需做合約</label></div>
     <div class="tl-f"><label>預計繳交合約日</label><input type="date" data-tlf="contractDueDate" value="${dv(o.contractDueDate)}" data-nocal ${need?'':'disabled'}/></div>
     ${need?_tlChk(o,'contractSubmitted','已繳交合約',{word:'繳交'}):''}
@@ -11280,6 +11280,16 @@ function _tlContractToggle(cb){
 }
 function _tlPerfBondToggle(cb){
   const amt=document.querySelector('[data-tlf="perfBondAmount"]'); if(amt) amt.disabled=!cb.checked;
+}
+// 成交日期 ↔ 決標日期 連動：哪邊填（或改）就同步到另一邊（兩者基本上同一天）
+function _tlSyncDeal(inp){
+  const isDeal = inp.dataset.tlf==='dealDate';
+  const other=document.querySelector(isDeal?'[data-tlf="contractReceivedAt"]':'[data-tlf="dealDate"]');
+  if(other && other.value!==inp.value){
+    other.value=inp.value;
+    if(typeof updateRocHint==='function') updateRocHint(other);
+  }
+  if(typeof _tlAutoSaveScheduled==='function') _tlAutoSaveScheduled();
 }
 
 // ── 可開發票 ──
@@ -11565,7 +11575,7 @@ function _tlBasePanel(o){
 
   <div class="tl-section-label">成交資訊（決標後填寫）</div>
   <div class="tl-grid">
-    <div class="tl-f"><label>成交日期 <span class="hint" style="font-weight:400;">決標／成交當日，業績依此年度計</span></label><input type="date" data-tlf="dealDate" value="${dv(o.dealDate)}" data-nocal/></div>
+    <div class="tl-f"><label>成交日期 <span class="hint" style="font-weight:400;">決標／成交當日，業績依此年度計；與「決標日期」連動</span></label><input type="date" data-tlf="dealDate" value="${dv(o.dealDate)}" data-nocal onchange="_tlSyncDeal(this)"/></div>
     <div class="tl-f"><label>成交匯率</label><input type="number" step="0.0001" data-tlf="dealRate" value="${o.dealRate||''}" oninput="_tlPriceCalc()"/></div>
     <div class="tl-f"><label>成交金額（台幣）<label class="tl-auto"><input type="checkbox" id="tlDealAuto" ${o.dealTwdAuto?'checked':''} onchange="_tlToggleAuto()"/>自動</label></label><input type="text" data-tlf="dealTwd" id="tlDealTwd" value="${money(o.dealTwd)}"/></div>
     <div class="tl-f full"><span class="hint" id="tlBargainPct"></span></div>
@@ -12096,7 +12106,7 @@ window._tlLinkedChange=_tlLinkedChange; window._tlToggleSplit=_tlToggleSplit; wi
 window._tlShipReseed=_tlShipReseed; window._tlShipAdd=_tlShipAdd; window._tlShipRemove=_tlShipRemove; window._tlShipPct=_tlShipPct; window._tlShipRecon=_tlShipRecon; window._tlPriceTax=_tlPriceTax;
 window._tlBidToggle=_tlBidToggle; window._tlAcceptToggle=_tlAcceptToggle; window._tlSameBidClose=_tlSameBidClose;
 window._tlSetFu=_tlSetFu; window._tlOpenQuote=_tlOpenQuote;
-window._tlContractToggle=_tlContractToggle; window._tlPerfBondToggle=_tlPerfBondToggle;
+window._tlContractToggle=_tlContractToggle; window._tlPerfBondToggle=_tlPerfBondToggle; window._tlSyncDeal=_tlSyncDeal;
 window._tlChkToggle=_tlChkToggle; window._tlInquiryReceived=_tlInquiryReceived;
 window._tlAddSvc=_tlAddSvc; window._tlRmSvc=_tlRmSvc; window._tlSvcCal=_tlSvcCal;
 window._tlInvInstToggle=_tlInvInstToggle; window._tlInvGen=_tlInvGen;
