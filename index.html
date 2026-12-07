@@ -7115,7 +7115,9 @@ function computeDashboardItems() {
 
     // 以下平行群組的「共用任務」：購案成員只由主訂單出一次（_isLead）；未在購案者 _isLead 恆真
     // 決標日 → 製作出貨單（決標隔天；超過3天未送出 → 🔥 逾期警示）
-    if (_isLead && o.contractReceivedAt && !CK.deliveryOrderSent) {
+    const _shipDone = o.deliveryDownloadedAt || o.deliveryOrderSubmittedAt ||
+      ['驗收中','可開發票','發票確認中','履約期間','申退履保金','履約結束'].includes(o.status);
+    if (_isLead && o.contractReceivedAt && !CK.deliveryOrderSent && !_shipDone) {
       const overdue3 = now >= _dPlus(o.contractReceivedAt, 3).getTime();
       _pushItem(_dPlus(o.contractReceivedAt, 1), overdue3 ? '⚠️ 逾期：製作出貨單' : '製作出貨單', '📦', overdue3 ? 0 : 1);
     }
