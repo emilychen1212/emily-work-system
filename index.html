@@ -7130,7 +7130,7 @@ function computeDashboardItems() {
       _pushItem(_dPlus(o.contractDueDate, -3), '繳交合約', '✍️', 1, `預計繳交 ${fmtDate(o.contractDueDate)}`, { dueSnoozeOrderId: o.id });
     }
     // 追回客戶回簽合約：完成合約（繳交）後兩週提醒；可 +3/+7 或自訂「追回回簽提醒日」(contractChaseDate)
-    if (_isLead && !CK.contractReturned) {
+    if (_isLead && !CK.contractReturned && !_shipDone && (o.needsContract || CK.contractSubmitted || o.contractChaseDate)) {
       let _chaseBase = null;
       if (o.contractChaseDate) _chaseBase = new Date(o.contractChaseDate + 'T00:00:00');
       else {
