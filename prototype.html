@@ -2064,9 +2064,12 @@ tr.sub-order-add-row > td { background: transparent !important; padding: 4px 12p
 .tl-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;}
 .tl-f{display:flex;flex-direction:column;gap:5px;}
 .tl-f.full{grid-column:1/-1;}
-.tl-grid.tl-grid-4{grid-template-columns:repeat(4,1fr);}
-.tl-grid.tl-grid-4 .tl-f.sp2{grid-column:span 2;}
-@media (max-width:900px){.tl-grid.tl-grid-4{grid-template-columns:1fr 1fr;}.tl-grid.tl-grid-4 .tl-f.sp2{grid-column:1/-1;}}
+.tl-contract-cols{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;}
+.tl-ccol{display:flex;flex-direction:column;gap:14px;padding:4px 20px;border-right:1px solid var(--border);min-width:0;}
+.tl-ccol:first-child{padding-left:2px;}
+.tl-ccol:last-child{border-right:none;padding-right:2px;}
+.tl-ccol .tl-section-label{margin:0 0 2px;}
+@media (max-width:860px){.tl-contract-cols{grid-template-columns:1fr;}.tl-ccol{border-right:none;border-bottom:1px solid var(--border);padding:4px 2px 16px;}.tl-ccol:last-child{border-bottom:none;}}
 .tl-f label{font-size:12px;color:var(--text-secondary);font-weight:600;}
 .tl-f input,.tl-f select,.tl-f textarea{border:1.5px solid var(--border);border-radius:7px;padding:7px 10px;font-size:13px;font-family:inherit;background:#ffffff;color:var(--text-primary);}
 .tl-f input:focus,.tl-f select:focus,.tl-f textarea:focus{outline:none;border-color:var(--warm);background:#ffffff;}
@@ -11141,7 +11144,7 @@ function _tlDetail(){
     <div class="tl-dh"><h3>${stage.label}</h3><span class="tl-stag ${st}">${stagTxt}</span>${_tlNoteBtn(o)}</div>
     ${isPar?'<div class="tl-parbanner">「決標＆契約書簽訂中／出貨中／驗收中／可開發票」沒有固定先後順序，可同時編輯、各自追蹤，不用等其中一個完成。</div>':''}
     ${docBlock}
-    <div class="tl-grid ${stage.custom==='contract'?'tl-grid-4':''}">${bodyInner}${fuBlock}</div>
+    <div class="tl-grid">${bodyInner}${fuBlock}</div>
     <div class="tl-acts">
       <button class="tl-btn primary" onclick="_tlSave()">儲存</button>
       ${o.status!==stage.key ? `<button class="tl-btn setcur" onclick="_tlSave(true)">儲存並設為目前狀態</button>`:''}
@@ -11161,8 +11164,7 @@ function _tlChk(o,key,label,opt){
   const word=opt.word||'完成';
   // 單一 onchange：先跑完成日切換，再跑額外處理（避免重複 onchange 屬性只認第一個）
   const onAttr=`onchange="_tlChkToggle(this)${opt.on?';'+opt.on:''}"`;
-  const cls=opt.span===2?'tl-f sp2 tl-chk':'tl-f full tl-chk';
-  return `<div class="${cls}"><input type="checkbox" data-check="${key}"${conf}${dis} ${done?'checked':''} ${onAttr}/><label>${label}</label><span class="tl-chk-done" data-checkat="${key}" data-word="${word}">${done?_tlChkDateHtml(key,done,word):''}</span></div>`;
+  return `<div class="tl-f full tl-chk"><input type="checkbox" data-check="${key}"${conf}${dis} ${done?'checked':''} ${onAttr}/><label>${label}</label><span class="tl-chk-done" data-checkat="${key}" data-word="${word}">${done?_tlChkDateHtml(key,done,word):''}</span></div>`;
 }
 // 完成日：可點擊修改的小日期框（顯示民國對照）
 function _tlChkDateHtml(key,val,word){
@@ -11231,28 +11233,37 @@ function _tlContractPanel(o){
   const hasBond=!!o.hasPerfBond;
   const _perfAmtP = (parseInt(String(o.perfBondAmount).replace(/[^0-9]/g,''))||0) > 0;
   const bidBanner = (hasBid && !(o.checks&&o.checks.bidToPerf) && !_perfAmtP) ? `<div class="tl-alert warn" style="grid-column:1/-1;">⚠️ 此案有押標金 ${bidAmt?('NT$ '+bidAmt):''}，記得確認是否轉為履保金。</div>` : '';
+  const bondField = hasBid
+    ? `<div class="tl-f"><label>履保金金額 <span class="hint" style="font-weight:400;">可與押標金不同（退押標、另付新履保金時改這裡）</span></label><input type="text" class="tl-money" data-tlf="perfBondAmount" placeholder="${bidAmt?('NT$ '+bidAmt+'（同押標金）'):'NT$ 金額'}" value="${o.perfBondAmount?('NT$ '+parseInt(o.perfBondAmount).toLocaleString('zh-TW')):''}" oninput="_tlFmtMoney(this)"/></div>`
+    : `<div class="tl-f full tl-chk"><input type="checkbox" data-tlf="hasPerfBond" ${hasBond?'checked':''} onchange="_tlPerfBondToggle(this)"/><label>是否有履保金</label>
+        <input type="text" class="tl-money" data-tlf="perfBondAmount" placeholder="NT$ 金額" value="${o.perfBondAmount?('NT$ '+parseInt(o.perfBondAmount).toLocaleString('zh-TW')):''}" oninput="_tlFmtMoney(this)" ${hasBond?'':'disabled'}/></div>`;
   return `
     ${bidBanner}
+    <div class="tl-f full"><label>決標日期 <span class="hint" style="font-weight:400;">與「成交日期」連動</span></label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標" onchange="_tlSyncDeal(this)"/></div>
 
-    <div class="tl-section-label" style="grid-column:1/-1;">📅 日期</div>
-    <div class="tl-f"><label>決標日期 <span class="hint" style="font-weight:400;">與成交日連動</span></label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標" onchange="_tlSyncDeal(this)"/></div>
-    <div class="tl-f"><label>預計繳交合約日</label><input type="date" data-tlf="contractDueDate" value="${dv(o.contractDueDate)}" data-nocal ${need?'':'disabled'}/></div>
-    <div class="tl-f"><label>履保金繳納截止日</label><input type="date" data-tlf="bondDeadline" value="${dv(o.bondDeadline)}" data-nocal/></div>
-    <div class="tl-f"><label>交貨日（交貨型客戶）</label><input type="date" data-tlf="deliveryDate" value="${dv(o.deliveryDate)}" data-caltitle="交貨"/></div>
-    <div class="tl-f"><label>追回回簽提醒日 <span class="hint" style="font-weight:400;">完成合約後自動帶兩週</span></label><input type="date" data-tlf="contractChaseDate" value="${dv(o.contractChaseDate)}" data-nocal/></div>
-    ${hasBid?`<div class="tl-f"><label>履保金金額 <span class="hint" style="font-weight:400;">可與押標金不同</span></label><input type="text" class="tl-money" data-tlf="perfBondAmount" placeholder="${bidAmt?('NT$ '+bidAmt+'（同押標金）'):'NT$ 金額'}" value="${o.perfBondAmount?('NT$ '+parseInt(o.perfBondAmount).toLocaleString('zh-TW')):''}" oninput="_tlFmtMoney(this)"/></div>`:''}
-
-    <div class="tl-section-label" style="grid-column:1/-1;">✔ 進度勾選</div>
-    <div class="tl-f sp2 tl-chk"><input type="checkbox" data-tlf="needsContract" ${need?'checked':''} onchange="_tlContractToggle(this)"/><label>需做合約</label></div>
-    ${hasBid?_tlChk(o,'bidToPerf','押標金已轉履保金'+(bidAmt?('，NT$ '+bidAmt):''),{span:2}):`
-      <div class="tl-f sp2 tl-chk"><input type="checkbox" data-tlf="hasPerfBond" ${hasBond?'checked':''} onchange="_tlPerfBondToggle(this)"/><label>是否有履保金</label>
-        <input type="text" class="tl-money" data-tlf="perfBondAmount" placeholder="NT$ 金額" value="${o.perfBondAmount?('NT$ '+parseInt(o.perfBondAmount).toLocaleString('zh-TW')):''}" oninput="_tlFmtMoney(this)" ${hasBond?'':'disabled'}/></div>`}
-    ${need?_tlChk(o,'contractSubmitted','已繳交合約',{word:'繳交',span:2}):''}
-    ${(hasBid||hasBond)?_tlChk(o,'perfBondApplied','已申請履保金',{span:2}):''}
-    ${_tlChk(o,'contractReturned','是否已追回客戶回簽合約',{word:'追回',span:2})}
-    ${_tlChk(o,'perfBondReceipt','是否取得履保金收據',{span:2})}
-
-    <div class="tl-f full"><label>備註</label><textarea data-tlf="__note">${(o.stageNotes||{})['契約書簽訂中']||''}</textarea></div>`;
+    <div class="tl-contract-cols">
+      <div class="tl-ccol">
+        <div class="tl-section-label">📝 合約</div>
+        <div class="tl-f full tl-chk"><input type="checkbox" data-tlf="needsContract" ${need?'checked':''} onchange="_tlContractToggle(this)"/><label>需做合約</label></div>
+        <div class="tl-f"><label>預計繳交合約日</label><input type="date" data-tlf="contractDueDate" value="${dv(o.contractDueDate)}" data-nocal ${need?'':'disabled'}/></div>
+        ${need?_tlChk(o,'contractSubmitted','已繳交合約',{word:'繳交'}):''}
+        ${_tlChk(o,'contractReturned','是否已追回客戶回簽合約',{word:'追回'})}
+        <div class="tl-f"><label>追回回簽提醒日 <span class="hint" style="font-weight:400;">完成合約後自動帶兩週，可自訂</span></label><input type="date" data-tlf="contractChaseDate" value="${dv(o.contractChaseDate)}" data-nocal/></div>
+      </div>
+      <div class="tl-ccol">
+        <div class="tl-section-label">🔐 押標金／履保金</div>
+        <div class="tl-f"><label>履保金繳納截止日</label><input type="date" data-tlf="bondDeadline" value="${dv(o.bondDeadline)}" data-nocal/></div>
+        ${hasBid?_tlChk(o,'bidToPerf','押標金已轉履保金'+(bidAmt?('，金額 NT$ '+bidAmt):'')):''}
+        ${bondField}
+        ${(hasBid||hasBond)?_tlChk(o,'perfBondApplied','已申請履保金'):''}
+        ${_tlChk(o,'perfBondReceipt','是否取得履保金收據')}
+      </div>
+      <div class="tl-ccol">
+        <div class="tl-section-label">🚚 交貨・備註</div>
+        <div class="tl-f"><label>交貨日（交貨型客戶）</label><input type="date" data-tlf="deliveryDate" value="${dv(o.deliveryDate)}" data-caltitle="交貨"/></div>
+        <div class="tl-f"><label>備註</label><textarea data-tlf="__note">${(o.stageNotes||{})['契約書簽訂中']||''}</textarea></div>
+      </div>
+    </div>`;
 }
 function _tlContractToggle(cb){
   if(!cb.checked){
