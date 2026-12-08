@@ -11225,7 +11225,8 @@ function _tlContractPanel(o){
   const bidAmt=o.bidBondAmount?parseInt(o.bidBondAmount).toLocaleString('zh-TW'):'';
   const hasBid=!!o.hasBidBond;
   const hasBond=!!o.hasPerfBond;
-  const bidBanner = hasBid ? `<div class="tl-alert warn">⚠️ 此案有押標金 ${bidAmt?('NT$ '+bidAmt):''}，記得確認是否轉為履保金。</div>` : '';
+  const _perfAmtP = (parseInt(String(o.perfBondAmount).replace(/[^0-9]/g,''))||0) > 0;
+  const bidBanner = (hasBid && !(o.checks&&o.checks.bidToPerf) && !_perfAmtP) ? `<div class="tl-alert warn">⚠️ 此案有押標金 ${bidAmt?('NT$ '+bidAmt):''}，記得確認是否轉為履保金。</div>` : '';
   return `
     ${bidBanner}
     <div class="tl-f"><label>決標日期 <span class="hint" style="font-weight:400;">與「成交日期」連動</span></label><input type="date" data-tlf="contractReceivedAt" value="${dv(o.contractReceivedAt)}" data-caltitle="決標" onchange="_tlSyncDeal(this)"/></div>
