@@ -11288,7 +11288,8 @@ function _tlContractPanel(o){
     ${need?_tlChk(o,'contractSubmitted','已繳交合約',{word:'繳交'}):''}
     <div class="tl-f"><label>交貨日（交貨型客戶）</label><input type="date" data-tlf="deliveryDate" value="${dv(o.deliveryDate)}" data-caltitle="交貨"/></div>
     <div class="tl-f"><label>履保金繳納截止日</label><input type="date" data-tlf="bondDeadline" value="${dv(o.bondDeadline)}" data-nocal/></div>
-    ${hasBid?_tlChk(o,'bidToPerf','押標金已轉履保金'+(bidAmt?('，金額 NT$ '+bidAmt):'')):`
+    ${hasBid?(_tlChk(o,'bidToPerf','押標金已轉履保金'+(bidAmt?('，金額 NT$ '+bidAmt):''))+`
+      <div class="tl-f"><label>履保金金額 <span class="hint" style="font-weight:400;">可與押標金不同（退押標、另付新履保金時改這裡）</span></label><input type="text" class="tl-money" data-tlf="perfBondAmount" placeholder="${bidAmt?('NT$ '+bidAmt+'（同押標金）'):'NT$ 金額'}" value="${o.perfBondAmount?('NT$ '+parseInt(o.perfBondAmount).toLocaleString('zh-TW')):''}" oninput="_tlFmtMoney(this)"/></div>`):`
       <div class="tl-f full tl-chk"><input type="checkbox" data-tlf="hasPerfBond" ${hasBond?'checked':''} onchange="_tlPerfBondToggle(this)"/><label>是否有履保金</label>
         <input type="text" class="tl-money" data-tlf="perfBondAmount" placeholder="NT$ 金額" value="${o.perfBondAmount?('NT$ '+parseInt(o.perfBondAmount).toLocaleString('zh-TW')):''}" oninput="_tlFmtMoney(this)" ${hasBond?'':'disabled'}/></div>`}
     ${(hasBid||hasBond)?_tlChk(o,'perfBondApplied','已申請履保金'):''}
