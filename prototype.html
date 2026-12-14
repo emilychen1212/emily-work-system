@@ -11261,6 +11261,7 @@ function _tlContractPanel(o){
       <div class="tl-ccol">
         <div class="tl-section-label">🚚 交貨・備註</div>
         <div class="tl-f"><label>交貨日（交貨型客戶）</label><input type="date" data-tlf="deliveryDate" value="${dv(o.deliveryDate)}" data-caltitle="交貨"/></div>
+        ${_tlChk(o,'deliveryOrderSent','已送出貨單',{word:'送出'})}
         <div class="tl-f"><label>備註</label><textarea data-tlf="__note">${(o.stageNotes||{})['契約書簽訂中']||''}</textarea></div>
       </div>
     </div>`;
