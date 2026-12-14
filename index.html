@@ -4926,7 +4926,11 @@ function renderClientDashboard(clientId) {
     if (!cfg || !o.updatedAt) return;
     if (o.status === '可開發票' && o.hasInvoiceInstallments) return;   // 分期開發票：改由各期時間點提醒，不套用舊的可開發票警示
     const daysSince = (now - new Date(o.updatedAt)) / 86400000;
-    if (daysSince < cfg.days) return;
+    const _fuDate = (o.followUp || {})[o.status];
+    if (_fuDate) {
+      // 已設「預計追蹤日」：到那天才警示，不再用 updatedAt+天數門檻（避免一存檔就重置）
+      if (now < new Date(_fuDate + 'T00:00:00')) return;
+    } else if (daysSince < cfg.days) return;
     const maxSnoozeDate = o.status === '詢價中'
       ? new Date(new Date(o.updatedAt).getTime() + 21 * 86400000) : null;
     const hardExpired = maxSnoozeDate && now >= maxSnoozeDate;
@@ -6538,7 +6542,11 @@ function computeOrderKPI() {
     if (!cfg || !o.updatedAt) return;
     if (o.status === '可開發票' && o.hasInvoiceInstallments) return;   // 分期開發票：改由各期時間點提醒，不套用舊的可開發票警示
     const daysSince = (now - new Date(o.updatedAt)) / 86400000;
-    if (daysSince < cfg.days) return;
+    const _fuDate = (o.followUp || {})[o.status];
+    if (_fuDate) {
+      // 已設「預計追蹤日」：到那天才警示，不再用 updatedAt+天數門檻（避免一存檔就重置）
+      if (now < new Date(_fuDate + 'T00:00:00')) return;
+    } else if (daysSince < cfg.days) return;
     // 詢價中：最多延到 updatedAt + 21 天，超過後強制顯示
     const maxSnoozeDate = o.status === '詢價中'
       ? new Date(new Date(o.updatedAt).getTime() + 21 * 86400000)
